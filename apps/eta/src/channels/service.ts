@@ -150,7 +150,7 @@ const memberEntry = (
 export type ChannelFetch = (
   url: string,
   init: {
-    method: "GET" | "POST" | "PUT";
+    method: "GET" | "POST" | "PUT" | "PATCH";
     headers: Record<string, string>;
     body: string | Uint8Array | undefined;
     signal: AbortSignal;
@@ -534,12 +534,14 @@ export class ChannelService {
       }
     };
     const http = this.#http(undefined);
+    const baseUrl = record.baseUrl ?? undefined;
     const [found, name] = await Promise.all([
       adapter.avatar === undefined
         ? undefined
         : ask("picture", (token) =>
             adapter.avatar!({
               token,
+              baseUrl,
               http,
               senderId,
               maxBytes: MAX_AVATAR_BYTES,
@@ -548,7 +550,7 @@ export class ChannelService {
       adapter.displayName === undefined
         ? undefined
         : ask("name", (token) =>
-            adapter.displayName!({ token, http, senderId }),
+            adapter.displayName!({ token, baseUrl, http, senderId }),
           ),
     ]);
     const image =
@@ -2064,9 +2066,14 @@ function splitText(text: string, max: number): string[] {
 
 /** The token cut out of a text that may repeat it (an error made from a URL, say). */
 function scrub(text: string, token: string | undefined): string {
-  return token === undefined || token === ""
-    ? text
-    : text.replaceAll(token, "***");
+  if (token === undefined || token === "") return text;
+  let out = text.replaceAll(token, "***");
+  const colon = token.indexOf(":");
+  if (colon !== -1) {
+    const secret = token.slice(colon + 1);
+    if (secret.length >= 8) out = out.replaceAll(secret, "***");
+  }
+  return out;
 }
 
 /** A name as one short line with nothing in it that reads as markup or a break. */

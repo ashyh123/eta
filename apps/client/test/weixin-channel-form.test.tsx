@@ -315,3 +315,70 @@ test("a saved channel's target menu has no new group in it", async () => {
   expect(app.shows("label:Create a new group")).toBe(false);
   expect(app.shows("label:Captain's conversation")).toBe(true);
 });
+
+test("choosing Feishu shows App ID, App Secret, region selector, and group chat toggle, and switching back resets them", async () => {
+  const app = await form();
+  await choose(app, "Feishu");
+  expect(app.shows("label:App ID")).toBe(true);
+  expect(app.shows("label:App Secret")).toBe(true);
+  expect(app.shows("label:Bot token")).toBe(false);
+  expect(app.shows("label:Server region")).toBe(true);
+  expect(app.shows("text:Feishu (China)")).toBe(true);
+  expect(app.shows("label:Answer in group chats")).toBe(true);
+
+  await app.type("label:App ID", "cli_abc123");
+  expect(
+    app.shows("Enter both App ID and App Secret, or leave both empty."),
+  ).toBe(true);
+
+  await choose(app, "Telegram");
+  expect(app.shows("label:App ID")).toBe(false);
+  expect(app.shows("label:Bot token")).toBe(true);
+  expect(app.shows("label:Server region")).toBe(false);
+  expect(app.shows("label:Answer in group chats")).toBe(false);
+  await choose(app, "Feishu");
+  expect(app.value("label:App ID")).toBe("");
+});
+
+test("a Feishu sender that is not a valid open_id is refused", async () => {
+  const app = await form();
+  await choose(app, "Feishu");
+  await app.type("label:Allowed senders", "bad_id");
+  await app.press("label:Add");
+  expect(
+    app.shows(
+      "A Feishu open_id starts with ou_ followed by 16 to 64 letters or digits.",
+    ),
+  ).toBe(true);
+});
+
+test("adding a Feishu channel supports Lark region and group chats, and submits", async () => {
+  const app = await form();
+  await choose(app, "Feishu");
+  await app.type("label:Name", "Feishu Ops");
+  await app.type("label:App ID", "cli_abc123");
+  await app.type("label:App Secret", "secret-xyz-123");
+  expect(
+    app.shows("Enter both App ID and App Secret, or leave both empty."),
+  ).toBe(false);
+
+  await app.press("label:Server region");
+  await app.waitFor("label:Lark (International)");
+  await app.press("label:Lark (International)");
+  expect(app.shows("text:Lark (International)")).toBe(true);
+
+  await app.press("label:Answer in group chats");
+
+  await app.type("label:Allowed senders", "ou_1234567890abcdef");
+  await app.press("label:Add");
+  expect(app.shows("ou_1234567890abcdef")).toBe(true);
+
+  await app.press("label:Add channel");
+  await app.waitUntil(() => called(app, "add").length === 1);
+  const sent = called(app, "add")[0];
+  expect(sent).toContain('"platform":"feishu"');
+  expect(sent).toContain('"baseUrl":"https://open.larksuite.com"');
+  expect(sent).toContain('"guilds":true');
+  expect(sent).toContain('"allowedSenders":["ou_1234567890abcdef"]');
+  expect(sent).not.toContain("secret-xyz-123");
+});

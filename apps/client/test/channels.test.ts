@@ -15,12 +15,19 @@ import {
   canEnable,
   channelProblem,
   choiceOf,
+  DEFAULT_FEISHU_BASE_URL,
   distinctNames,
   editProblem,
+  feishuToken,
+  feishuTokenPartial,
   formatTime,
   groupOptions,
+  groupPrefix,
+  guildsHint,
+  guildsLabel,
   hintFor,
   languageLabel,
+  LARK_BASE_URL,
   loginEnded,
   loginFailureLabel,
   loginRenewedLabel,
@@ -372,7 +379,7 @@ const weixin = (patch: Partial<ChannelView> = {}) =>
   });
 
 test("every platform is offered, each with words in both languages", () => {
-  expect(platforms).toEqual(["telegram", "weixin", "discord"]);
+  expect(platforms).toEqual(["telegram", "weixin", "discord", "feishu"]);
   for (const key of [
     ...Object.values(platformLabel),
     ...Object.values(platformText).flatMap((texts) => Object.values(texts)),
@@ -383,6 +390,14 @@ test("every platform is offered, each with words in both languages", () => {
   }
   expect(clientMessages[platformLabel.weixin]).toEqual(["WeChat", "微信"]);
   expect(clientMessages[platformLabel.discord]).toEqual(["Discord", "Discord"]);
+  expect(clientMessages[platformLabel.feishu]).toEqual(["Feishu", "飞书"]);
+  expect(groupPrefix.feishu).toBe("Feishu");
+  expect(clientMessages[guildsLabel("feishu")]).toEqual([
+    "Answer in group chats",
+    "在群聊中回答",
+  ]);
+  expect(clientMessages[guildsHint("feishu")][0]).not.toBe("");
+  expect(clientMessages[guildsHint("feishu")][1]).not.toBe("");
 });
 
 test("a Discord sender is a number of 17 to 20 digits, and nothing else is let in", () => {
@@ -582,4 +597,71 @@ test("names that more than one account has are numbered in order, the others lef
     "Ann",
     "WeChat account 2",
   ]);
+});
+
+test("Feishu credentials combine App ID and App Secret and detect partial entry", () => {
+  expect(feishuToken("", "")).toBe("");
+  expect(feishuToken("cli_abc", "")).toBe("");
+  expect(feishuToken("", "secret123")).toBe("");
+  expect(feishuToken(" cli_abc ", " secret123 ")).toBe("cli_abc:secret123");
+
+  expect(feishuTokenPartial("", "")).toBe(false);
+  expect(feishuTokenPartial("  ", "  ")).toBe(false);
+  expect(feishuTokenPartial("cli_abc", "")).toBe(true);
+  expect(feishuTokenPartial("", "secret123")).toBe(true);
+  expect(feishuTokenPartial("cli_abc", "secret123")).toBe(false);
+});
+
+test("a Feishu sender is an open_id starting with ou_ followed by 16 to 64 alphanumeric chars", () => {
+  expect(
+    addSenders([], " ou_1234567890abcdef, ou_ABCDEF1234567890 ", "feishu"),
+  ).toEqual({
+    senders: ["ou_1234567890abcdef", "ou_ABCDEF1234567890"],
+  });
+  for (const bad of [
+    "123",
+    "ou_short",
+    "ou_1234567890abcdef_bad",
+    "ann@im.wechat",
+  ])
+    expect(addSenders([], bad, "feishu").problem).toBe(
+      "channelSenderInvalidFeishu",
+    );
+});
+
+test("Feishu addArgs and updateArgs handle baseUrl and guilds", () => {
+  const feishuForm = {
+    ...form,
+    platform: "feishu" as const,
+    baseUrl: DEFAULT_FEISHU_BASE_URL,
+    senders: ["ou_1234567890abcdef"],
+  };
+  const added = addArgs({ ...feishuForm, guilds: true });
+  expect(added).toMatchObject({
+    platform: "feishu",
+    baseUrl: DEFAULT_FEISHU_BASE_URL,
+    guilds: true,
+    allowedSenders: ["ou_1234567890abcdef"],
+  });
+  expect("guilds" in addArgs(feishuForm)).toBe(false);
+
+  const saved = channel({
+    platform: "feishu",
+    baseUrl: DEFAULT_FEISHU_BASE_URL,
+    allowedSenders: ["ou_1234567890abcdef"],
+  });
+  const same = {
+    ...edit,
+    senders: ["ou_1234567890abcdef"],
+    baseUrl: DEFAULT_FEISHU_BASE_URL,
+    guilds: false,
+  };
+  expect(updateArgs(saved, same)).toBeUndefined();
+  expect(
+    updateArgs(saved, { ...same, baseUrl: LARK_BASE_URL, guilds: true }),
+  ).toEqual({
+    channelId: "c1",
+    baseUrl: LARK_BASE_URL,
+    guilds: true,
+  });
 });

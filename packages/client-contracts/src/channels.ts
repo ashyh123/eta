@@ -20,7 +20,12 @@ import type { CallFrame } from "@eta/client-wire-proto";
 
 /* ------------------------------------------------------------------ views */
 
-export const CHANNEL_PLATFORMS = ["telegram", "weixin", "discord"] as const;
+export const CHANNEL_PLATFORMS = [
+  "telegram",
+  "weixin",
+  "discord",
+  "feishu",
+] as const;
 export type ChannelPlatform = (typeof CHANNEL_PLATFORMS)[number];
 
 /**
@@ -82,17 +87,17 @@ export interface ChannelView {
   target: ChannelTarget;
   /** What eta's own words to this channel's senders are in; the words of people and agents are as written. */
   language: ChannelLanguage;
-  /** The platform ids of the senders heard (Telegram: numeric user ids; WeChat: `...@im.wechat`). Never empty while enabled. */
+  /** The platform ids of the senders heard (Telegram: numeric user ids; WeChat: `...@im.wechat`; Feishu: `ou_...`). Never empty while enabled. */
   allowedSenders: string[];
   /** The names the user gave to some of `allowedSenders`, by id. A sender with none is shown by the name the platform gives, else by the id. */
   senderNames: Record<string, string>;
   /** The ones of `allowedSenders` that eta cannot send to now: a platform that only answers a sender who wrote first (WeChat) has not heard from them since eta started. What eta sends on its own (a mirror, a prompt) skips them; it does not make the channel fail. Empty for a platform that can always send, and while the channel is not connected. */
   unreachableSenders: string[];
-  /** The gateway address the token goes with, for a platform that has one (WeChat); absent for the others. Not a secret. */
+  /** The gateway address the token goes with, for a platform that has one (WeChat, Feishu); absent for the others. Not a secret. */
   baseUrl?: string;
   /** What is said in the conversation the channel writes into, from the moment this was turned on, also goes to every sender on `allowedSenders`: an agent's words and files, and what Captain posts. What the user writes, and what a channel brought in, does not. */
   mirror: boolean;
-  /** Discord only: the bot also answers in the server channels it is in when a listed sender mentions it. What it says there is seen by everyone in the channel. Off is direct messages only. */
+  /** Discord and Feishu only: the bot also answers in server channels / group chats it is in when a listed sender mentions it. What it says there is seen by everyone in the channel. Off is direct messages only. */
   guilds: boolean;
   enabled: boolean;
   /** A token is saved. Its value is never in a view. */
@@ -181,11 +186,11 @@ export interface ChannelArgs {
     target?: ChannelTargetInput;
     /** Absent is `en`. */
     language?: ChannelLanguage;
-    /** WeChat only: the gateway address the token goes with (https, under weixin.qq.com); absent is `https://ilinkai.weixin.qq.com`. */
+    /** WeChat / Feishu only: the gateway address the token goes with (WeChat: https under weixin.qq.com; Feishu: https under feishu.cn or larksuite.com). */
     baseUrl?: string;
     /** Absent is off. */
     mirror?: boolean;
-    /** Discord only; absent is off. Needs Message Content Intent switched on in the Developer Portal. */
+    /** Discord / Feishu only; absent is off. Discord needs Message Content Intent switched on in the Developer Portal; Feishu needs group @-mention permissions. */
     guilds?: boolean;
     enabled?: boolean;
   };

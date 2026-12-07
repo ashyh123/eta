@@ -17,13 +17,19 @@ import { problemText } from "../../../services/problem-text";
 type MessageKey = Parameters<typeof uiText>[0];
 
 /** The platforms a channel can be on, in the order the form offers them. */
-export const platforms: ChannelPlatform[] = ["telegram", "weixin", "discord"];
+export const platforms: ChannelPlatform[] = [
+  "telegram",
+  "weixin",
+  "discord",
+  "feishu",
+];
 
 /** What each platform is called. */
 export const platformLabel = {
   telegram: "channelPlatformTelegram",
   weixin: "channelPlatformWeixin",
   discord: "channelPlatformDiscord",
+  feishu: "channelPlatformFeishu",
 } as const satisfies Record<ChannelPlatform, MessageKey>;
 
 /** The words of the form that depend on the platform. */
@@ -32,21 +38,25 @@ export const platformText = {
     telegram: "channelNamePlaceholder",
     weixin: "channelNamePlaceholderWeixin",
     discord: "channelNamePlaceholderDiscord",
+    feishu: "channelNamePlaceholderFeishu",
   },
   tokenHint: {
     telegram: "channelTokenHint",
     weixin: "channelTokenHintWeixin",
     discord: "channelTokenHintDiscord",
+    feishu: "channelTokenHintFeishu",
   },
   sendersHint: {
     telegram: "channelSendersHint",
     weixin: "channelSendersHintWeixin",
     discord: "channelSendersHintDiscord",
+    feishu: "channelSendersHintFeishu",
   },
   senderPlaceholder: {
     telegram: "channelSenderPlaceholder",
     weixin: "channelSenderPlaceholderWeixin",
     discord: "channelSenderPlaceholderDiscord",
+    feishu: "channelSenderPlaceholderFeishu",
   },
 } as const satisfies Record<string, Record<ChannelPlatform, MessageKey>>;
 
@@ -55,10 +65,15 @@ export const groupPrefix = {
   telegram: "Telegram",
   weixin: "WeChat",
   discord: "Discord",
+  feishu: "Feishu",
 } as const satisfies Record<ChannelPlatform, string>;
 
 /** The gateway a WeChat channel starts with: where the QR login hands out tokens. */
 export const DEFAULT_WEIXIN_BASE_URL = "https://ilinkai.weixin.qq.com";
+
+/** The Feishu (China) and Lark (International) API base addresses. */
+export const DEFAULT_FEISHU_BASE_URL = "https://open.feishu.cn";
+export const LARK_BASE_URL = "https://open.larksuite.com";
 
 /** The label of each status: all seven the host can report. */
 export const statusLabel = {
@@ -212,6 +227,10 @@ const senderFormat = {
     problem: "channelSenderInvalidWeixin",
   },
   discord: { format: /^\d{17,20}$/, problem: "channelSenderInvalidDiscord" },
+  feishu: {
+    format: /^ou_[a-zA-Z0-9]{16,64}$/,
+    problem: "channelSenderInvalidFeishu",
+  },
 } as const satisfies Record<
   ChannelPlatform,
   { format: RegExp; problem: MessageKey }
@@ -275,10 +294,36 @@ function sameNames(
   );
 }
 
+/** Combines Feishu App ID and App Secret into `appId:appSecret` when both are non-empty. */
+export function feishuToken(appId: string, appSecret: string): string {
+  const id = appId.trim();
+  const secret = appSecret.trim();
+  return id !== "" && secret !== "" ? `${id}:${secret}` : "";
+}
+
+/** True when only one of Feishu App ID and App Secret is filled in. */
+export function feishuTokenPartial(appId: string, appSecret: string): boolean {
+  const id = appId.trim();
+  const secret = appSecret.trim();
+  return (id === "") !== (secret === "");
+}
+
+/** Platform-aware label for the group/server chat toggle. */
+export function guildsLabel(platform: ChannelPlatform): MessageKey {
+  return platform === "feishu" ? "channelGuildsFeishu" : "channelGuilds";
+}
+
+/** Platform-aware hint for the group/server chat toggle. */
+export function guildsHint(platform: ChannelPlatform): MessageKey {
+  return platform === "feishu"
+    ? "channelGuildsHintFeishu"
+    : "channelGuildsHint";
+}
+
 export interface AddForm {
   /** Absent is Telegram. */
   platform?: ChannelPlatform | undefined;
-  /** The gateway address, for WeChat only; empty is the default. */
+  /** The gateway address, for WeChat and Feishu; empty is the default. */
   baseUrl?: string | undefined;
   name: string;
   token: string;
@@ -289,7 +334,7 @@ export interface AddForm {
   language: ChannelLanguage;
   /** Absent is off. */
   mirror?: boolean | undefined;
-  /** Discord only; absent is off. */
+  /** Discord and Feishu only; absent is off. */
   guilds?: boolean | undefined;
   enabled: boolean;
 }
@@ -310,7 +355,10 @@ export function addReady(form: AddForm): boolean {
 export function addArgs(form: AddForm): ChannelArgs["add"] {
   const target = targetInput(form.target);
   const platform = form.platform ?? "telegram";
-  const baseUrl = platform === "weixin" ? form.baseUrl?.trim() : undefined;
+  const baseUrl =
+    platform === "weixin" || platform === "feishu"
+      ? form.baseUrl?.trim()
+      : undefined;
   const senderNames = namesOf(form.senders, form.senderNames ?? {});
   return {
     platform,
@@ -322,14 +370,16 @@ export function addArgs(form: AddForm): ChannelArgs["add"] {
     ...(target ? { target } : {}),
     language: form.language,
     ...(form.mirror ? { mirror: true } : {}),
-    ...(platform === "discord" && form.guilds ? { guilds: true } : {}),
+    ...((platform === "discord" || platform === "feishu") && form.guilds
+      ? { guilds: true }
+      : {}),
     enabled: form.enabled,
   };
 }
 
 export interface EditForm {
   name: string;
-  /** The gateway address, for WeChat only; empty keeps the saved one. */
+  /** The gateway address, for WeChat and Feishu; empty keeps the saved one. */
   baseUrl?: string | undefined;
   /** Empty keeps the saved token. */
   token: string;
@@ -360,7 +410,9 @@ export function updateArgs(
   const token = form.token.trim();
   const target = targetInput(form.target);
   const baseUrl =
-    channel.platform === "weixin" ? form.baseUrl?.trim() : undefined;
+    channel.platform === "weixin" || channel.platform === "feishu"
+      ? form.baseUrl?.trim()
+      : undefined;
   const names =
     form.senderNames === undefined
       ? undefined
@@ -380,7 +432,7 @@ export function updateArgs(
     ...(form.mirror !== undefined && form.mirror !== channel.mirror
       ? { mirror: form.mirror }
       : {}),
-    ...(channel.platform === "discord" &&
+    ...((channel.platform === "discord" || channel.platform === "feishu") &&
     form.guilds !== undefined &&
     form.guilds !== channel.guilds
       ? { guilds: form.guilds }

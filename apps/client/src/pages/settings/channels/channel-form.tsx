@@ -32,11 +32,17 @@ import {
   canEnable,
   channelProblem,
   choiceOf,
+  DEFAULT_FEISHU_BASE_URL,
   DEFAULT_WEIXIN_BASE_URL,
   editProblem,
+  feishuToken,
+  feishuTokenPartial,
   groupOptions,
   groupPrefix,
+  guildsHint,
+  guildsLabel,
   languageLabel,
+  LARK_BASE_URL,
   platformLabel,
   platforms,
   platformText,
@@ -71,6 +77,8 @@ export function ChannelForm(props: {
   const name = signal(channel?.name ?? "");
   const platform = signal<ChannelPlatform>(channel?.platform ?? "telegram");
   const token = signal("");
+  const feishuAppId = signal("");
+  const feishuAppSecret = signal("");
   const baseUrl = signal(channel?.baseUrl ?? "");
   const senders = signal<string[]>([...(channel?.allowedSenders ?? [])]);
   const names = signal<Record<string, string>>({ ...channel?.senderNames });
@@ -106,7 +114,9 @@ export function ChannelForm(props: {
     if (next === platform()) return;
     platform.set(next);
     token.set("");
-    baseUrl.set("");
+    feishuAppId.set("");
+    feishuAppSecret.set("");
+    baseUrl.set(next === "feishu" ? DEFAULT_FEISHU_BASE_URL : "");
     senders.set([]);
     names.set({});
     guilds.set(false);
@@ -156,8 +166,13 @@ export function ChannelForm(props: {
       : addProblem({ ...edit(), enabled: enabled() });
     return found ? uiText(found) : undefined;
   };
+  const feishuPartial = () =>
+    platform() === "feishu" &&
+    feishuTokenPartial(feishuAppId(), feishuAppSecret());
+  const feishuBaseUrl = () => baseUrl() || DEFAULT_FEISHU_BASE_URL;
   const ready = () =>
     name().trim() !== "" &&
+    !feishuPartial() &&
     (channel
       ? editProblem(live()!, edit()) === undefined
       : addReady({ ...edit(), enabled: enabled() }));
@@ -266,32 +281,125 @@ export function ChannelForm(props: {
               onSubmit={() => void save()}
             />
           </FormField>
-          <FormField
-            label={uiText("channelToken")}
-            hint={
-              channel?.tokenSet
-                ? uiText("channelTokenSaved")
-                : uiText(platformText.tokenHint[platform()])
+          <If
+            when={platform() === "feishu"}
+            else={
+              <FormField
+                label={uiText("channelToken")}
+                hint={
+                  channel?.tokenSet
+                    ? uiText("channelTokenSaved")
+                    : uiText(platformText.tokenHint[platform()])
+                }
+              >
+                <If when={reauth()}>
+                  <WarningLine
+                    text={uiText("channelTokenReauth", {
+                      platform: groupPrefix[platform()],
+                    })}
+                  />
+                </If>
+                <Field
+                  label={uiText("channelToken")}
+                  value={token()}
+                  masked
+                  compact
+                  autoFocus={reauth()}
+                  style={fieldStyle()}
+                  onChange={token.set}
+                  onSubmit={() => void save()}
+                />
+              </FormField>
             }
           >
-            <If when={reauth()}>
-              <WarningLine
-                text={uiText("channelTokenReauth", {
-                  platform: groupPrefix[platform()],
-                })}
+            <FormField
+              label={uiText("channelFeishuAppId")}
+              hint={
+                channel?.tokenSet
+                  ? uiText("channelFeishuCredentialsSaved")
+                  : uiText("channelFeishuAppIdHint")
+              }
+            >
+              <If when={reauth()}>
+                <WarningLine
+                  text={uiText("channelTokenReauth", {
+                    platform: groupPrefix[platform()],
+                  })}
+                />
+              </If>
+              <Field
+                label={uiText("channelFeishuAppId")}
+                placeholder="cli_xxxxxxxxxxxxxxxx"
+                value={feishuAppId()}
+                compact
+                autoFocus={reauth()}
+                style={fieldStyle()}
+                onChange={(value) => {
+                  feishuAppId.set(value);
+                  token.set(feishuToken(value, feishuAppSecret()));
+                }}
+                onSubmit={() => void save()}
               />
-            </If>
-            <Field
-              label={uiText("channelToken")}
-              value={token()}
-              masked
-              compact
-              autoFocus={reauth()}
-              style={fieldStyle()}
-              onChange={token.set}
-              onSubmit={() => void save()}
-            />
-          </FormField>
+            </FormField>
+            <FormField
+              label={uiText("channelFeishuAppSecret")}
+              hint={
+                channel?.tokenSet
+                  ? undefined
+                  : uiText("channelFeishuAppSecretHint")
+              }
+              error={
+                feishuPartial()
+                  ? uiText("channelFeishuCredentialsPartial")
+                  : undefined
+              }
+            >
+              <Field
+                label={uiText("channelFeishuAppSecret")}
+                value={feishuAppSecret()}
+                masked
+                compact
+                style={fieldStyle()}
+                onChange={(value) => {
+                  feishuAppSecret.set(value);
+                  token.set(feishuToken(feishuAppId(), value));
+                }}
+                onSubmit={() => void save()}
+              />
+            </FormField>
+          </If>
+          <If when={platform() === "feishu"}>
+            <View style={{ gap: space[4] }}>
+              <Label variant="small" weight={weight.strong}>
+                {uiText("channelFeishuRegion")}
+              </Label>
+              <ActionMenu
+                label={uiText("channelFeishuRegion")}
+                value={uiText(
+                  feishuBaseUrl() === LARK_BASE_URL
+                    ? "channelFeishuRegionLark"
+                    : "channelFeishuRegionFeishu",
+                )}
+                triggerStyle={{
+                  height: props.phone ? control.touch : control.md,
+                }}
+              >
+                <ActionItem
+                  label={uiText("channelFeishuRegionFeishu")}
+                  checked={feishuBaseUrl() === DEFAULT_FEISHU_BASE_URL}
+                  onSelect={() => baseUrl.set(DEFAULT_FEISHU_BASE_URL)}
+                />
+                <ActionItem
+                  label={uiText("channelFeishuRegionLark")}
+                  checked={feishuBaseUrl() === LARK_BASE_URL}
+                  onSelect={() => baseUrl.set(LARK_BASE_URL)}
+                />
+              </ActionMenu>
+              <Label variant="small" tone="muted">
+                {uiText("channelFeishuRegionHint")}
+              </Label>
+            </View>
+          </If>
           <If when={platform() === "weixin"}>
             <FormField
               label={uiText("channelBaseUrl")}
@@ -385,20 +493,20 @@ export function ChannelForm(props: {
               />
             </View>
           </FormField>
-          <If when={platform() === "discord"}>
+          <If when={platform() === "discord" || platform() === "feishu"}>
             <View style={{ gap: space[4] }}>
               <View style={{ ...row, gap: space[16] }}>
                 <Label style={{ flex: 1, minWidth: 0 }}>
-                  {uiText("channelGuilds")}
+                  {uiText(guildsLabel(platform()))}
                 </Label>
                 <ToggleSwitch
-                  label={uiText("channelGuilds")}
+                  label={uiText(guildsLabel(platform()))}
                   checked={guilds()}
                   onChange={guilds.set}
                 />
               </View>
               <Label variant="small" tone="muted">
-                {uiText("channelGuildsHint")}
+                {uiText(guildsHint(platform()))}
               </Label>
             </View>
           </If>
